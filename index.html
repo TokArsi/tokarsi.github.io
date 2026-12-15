@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arsen Toktogonov — Engineering Notes &amp; Benchmarks</title>
+  <meta name="description" content="Systems-minded frontend engineering notes, browser benchmarks, React 19 architecture, Next.js SSR profiling, and AI-native developer tooling." />
+  <meta property="og:title" content="Arsen Toktogonov — Engineering Notes & Benchmarks" />
+  <meta property="og:description" content="Measured browser benchmarks, Next.js SSR profiling, and open-source developer tooling." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://tokarsi.github.io/" />
+  <link rel="alternate" type="application/rss+xml" title="Arsen Toktogonov RSS" href="/feed.xml" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/theme.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="site-nav">
+      <a class="site-brand" href="/">tokarsi<span>.github.io</span></a>
+      <div class="nav-links">
+        <a href="#writing">Writing</a>
+        <a href="#projects">Open Source</a>
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
+        <button id="theme-toggle" class="theme-btn" type="button">dark</button>
+      </div>
+    </nav>
+
+    <section class="hero-bio">
+      <h1>Arsen Toktogonov</h1>
+      <p>
+        Senior Frontend &amp; AI-Native Product Engineer (4+ years in production). I profile browsers and Kubernetes pods before optimizing, build multi-tenant React/Next.js platforms and isolated Web Components, and engineer deterministic tooling around AI coding agents.
+      </p>
+      <div class="meta-line" style="margin-bottom:0;">
+        <span>Bishkek, Kyrgyzstan (UTC+6)</span>
+        <span>&middot;</span>
+        <span>Remote B2B</span>
+        <span>&middot;</span>
+        <a href="mailto:ares.r.023@gmail.com">ares.r.023@gmail.com</a>
+      </div>
+    </section>
+
+    <div class="section-label" id="writing">Engineering Notes &amp; Benchmarks</div>
+    <div class="post-list">
+      <a class="post-item" href="/posts/iframe-vs-pdfjs/">
+        <div class="post-top">
+          <span class="post-title">We Benchmarked &lt;iframe&gt; PDFium vs. pdf.js Across the Entire Chrome Process Tree</span>
+          <span class="post-date">2026-12-15</span>
+        </div>
+        <p class="post-desc">
+          Why the "C++ iframe uses less RAM" myth broke on 59–118 MB PDFs, how Accept-Ranges + disableStream cut load times by 2.2&times;, fixing a +164% heap leak, and surviving iOS Safari's 16.7M canvas pixel ceiling.
+        </p>
+      </a>
+
+      <a class="post-item" href="/posts/nextjs-ssr-without-redis/">
+        <div class="post-top">
+          <span class="post-title">One cookies() Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6&times; Without Redis</span>
+          <span class="post-date">2026-12-03</span>
+        </div>
+        <p class="post-desc">
+          Diagnosing 400m Kubernetes CPU saturation in Next.js App Router, measuring before/after via recorded proxy fixtures (148 &rarr; 914 RPS), and why adding Redis on day one would have solved nothing.
+        </p>
+      </a>
+    </div>
+
+    <div class="section-label" id="projects">Selected Open Source</div>
+    <div class="project-grid">
+      <div class="project-card">
+        <div>
+          <div class="project-name">
+            <span>pr-lens-mcp</span>
+            <span class="project-tag">MCP / Multi-Forge</span>
+          </div>
+          <p class="project-desc" style="margin-top:8px;">
+            Read-only, token-budgeted MCP server for GitHub and any self-hosted GitLab. Noise-filtered PR/MR diffs, unresolved threads, and cleaned failing CI job logs.
+          </p>
+        </div>
+        <div class="project-links">
+          <a href="https://github.com/TokArsi/pr-lens-mcp" target="_blank" rel="noreferrer">GitHub &rarr;</a>
+        </div>
+      </div>
+
+      <div class="project-card">
+        <div>
+          <div class="project-name">
+            <span>react-video-teleport</span>
+            <span class="project-tag">React 19 / DOM</span>
+          </div>
+          <p class="project-desc" style="margin-top:8px;">
+            Zero-dep library teleporting one persistent &lt;video&gt; node across slots via Element.moveBefore, GPU FLIP flight, and a zero-rerender useSyncExternalStore store.
+          </p>
+        </div>
+        <div class="project-links">
+          <a href="https://tokarsi.github.io/react-video-teleport/" target="_blank" rel="noreferrer">Live Demo &rarr;</a>
+          <a href="https://github.com/TokArsi/react-video-teleport" target="_blank" rel="noreferrer">GitHub &rarr;</a>
+        </div>
+      </div>
+
+      <div class="project-card">
+        <div>
+          <div class="project-name">
+            <span>pdf-viewer-benchmark</span>
+            <span class="project-tag">Playwright / CDP</span>
+          </div>
+          <p class="project-desc" style="margin-top:8px;">
+            Reproducible PDF 1.4 generator, interactive React 19 sandbox, and OS process-tree RSS benchmark suite comparing iframe PDFium vs. pdfjs-dist.
+          </p>
+        </div>
+        <div class="project-links">
+          <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">GitHub &rarr;</a>
+          <a href="/posts/iframe-vs-pdfjs/">Read Report &rarr;</a>
+        </div>
+      </div>
+
+      <div class="project-card">
+        <div>
+          <div class="project-name">
+            <span>eslint-plugin-view-boundaries</span>
+            <span class="project-tag">ESLint 9 / AST</span>
+          </div>
+          <p class="project-desc" style="margin-top:8px;">
+            Deterministic AST guardrails for AI-native React codebases: blocks data fetching, API/query imports, and untranslated text inside pure View components.
+          </p>
+        </div>
+        <div class="project-links">
+          <a href="https://github.com/TokArsi/eslint-plugin-view-boundaries" target="_blank" rel="noreferrer">GitHub &rarr;</a>
+        </div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <span>Arsen Toktogonov &middot; 2026</span>
+      <span>
+        <a href="/feed.xml">RSS</a> &middot;
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a> &middot;
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

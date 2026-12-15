@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0">
+  <channel>
+    <title>Arsen Toktogonov — Engineering Notes &amp; Benchmarks</title>
+    <link>https://tokarsi.github.io/</link>
+    <description>Measured browser benchmarks, Next.js SSR profiling, React architecture, and AI-native tooling.</description>
+    <language>en-us</language>
+    <item>
+      <title>We Benchmarked &lt;iframe&gt; PDFium vs. pdf.js Across the Entire Chrome Process Tree</title>
+      <link>https://tokarsi.github.io/posts/iframe-vs-pdfjs/</link>
+      <guid>https://tokarsi.github.io/posts/iframe-vs-pdfjs/</guid>
+      <pubDate>Tue, 15 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Why the C++ iframe uses less RAM myth broke on 59-118 MB PDFs, 2.2x faster loads via HTTP 206 + disableStream, fixing a +164% heap leak, and surviving iOS Safari's 16.7M canvas pixel cap.</description>
+    </item>
+    <item>
+      <title>One cookies() Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6x Without Redis</title>
+      <link>https://tokarsi.github.io/posts/nextjs-ssr-without-redis/</link>
+      <guid>https://tokarsi.github.io/posts/nextjs-ssr-without-redis/</guid>
+      <pubDate>Thu, 03 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Diagnosing 400m Kubernetes pod CPU saturation in Next.js App Router, measuring 148 to 914 RPS via proxy fixtures, and deferring Redis until event-driven invalidation is actually required.</description>
+    </item>
+  </channel>
+</rss>
