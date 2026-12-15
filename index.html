@@ -4,101 +4,159 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Arsen Toktogonov</title>
-  <meta name="description" content="Notes on frontend engineering, browser performance, React, Next.js, and developer tools." />
+  <meta name="description" content="Frontend engineer. Notes on browser performance, React, Next.js, and developer tools." />
   <meta property="og:title" content="Arsen Toktogonov" />
-  <meta property="og:description" content="Notes on frontend engineering, browser performance, React, Next.js, and developer tools." />
+  <meta property="og:description" content="Frontend engineer. Notes on browser performance, React, Next.js, and developer tools." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://tokarsi.github.io/" />
   <link rel="alternate" type="application/rss+xml" title="Arsen Toktogonov" href="/feed.xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/style.css" />
   <script src="/assets/theme.js"></script>
 </head>
 <body>
   <div class="wrap">
     <nav class="site-nav">
-      <a class="site-brand" href="/">arsen toktogonov</a>
+      <a class="site-brand" href="/">tokarsi<span>.github.io</span></a>
       <div class="nav-links">
-        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">github</a>
-        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">linkedin</a>
-        <a href="/feed.xml">rss</a>
+        <a href="#notes">Notes</a>
+        <a href="#code">Code</a>
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
         <button id="theme-toggle" class="theme-btn" type="button">dark</button>
       </div>
     </nav>
 
-    <section class="intro">
-      <p>
-        Frontend engineer based in Bishkek (UTC+6). Mostly React, TypeScript, Next.js, Node.js, and internal dev tooling. I write down benchmarks and debugging notes when something behaves differently from what the docs claim.
+    <header class="hero">
+      <div class="hero-kicker">
+        <span class="hero-dot"></span>
+        <span>Bishkek, KG &middot; UTC+6 &middot; Remote</span>
+      </div>
+      <h1>Arsen Toktogonov, <em>frontend engineer</em></h1>
+      <p class="hero-text">
+        Four years building web apps, React/Next.js monorepos, isolated Web Components, and internal tooling. I write down benchmarks and debugging notes whenever real browser or server behavior contradicts common advice.
       </p>
-      <p style="margin-bottom:0;">
-        Email: <a href="mailto:ares.r.023@gmail.com">ares.r.023@gmail.com</a>
-      </p>
-    </section>
+      <div class="hero-links">
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
+        <a href="mailto:ares.r.023@gmail.com">ares.r.023@gmail.com</a>
+        <a class="link-muted" href="/feed.xml">RSS</a>
+      </div>
+    </header>
 
-    <div class="section-heading">notes</div>
-    <ul class="index-list">
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="/posts/iframe-vs-pdfjs/">Benchmarking &lt;iframe&gt; (PDFium) vs. pdf.js in Chrome</a>
-          <span class="index-meta">2026-12-15</span>
+    <div class="sec-head" id="notes">
+      <h2>Notes &amp; Benchmarks</h2>
+      <span>2 posts</span>
+    </div>
+    <div class="notes-list">
+      <a class="note-row" href="/posts/iframe-vs-pdfjs/">
+        <div class="note-meta">
+          <span>2026-12-15</span>
+          <span class="note-metric">+18–27% iframe RAM &middot; 2.2&times; HTTP 206</span>
         </div>
-        <p class="index-desc">
-          Measuring full Chrome process-tree RAM, HTTP 206 range requests, forced-GC leaks, and the iOS canvas pixel cap on 10 to 500-page PDFs.
+        <h3 class="note-title">
+          <span>Benchmarking &lt;iframe&gt; (PDFium) vs. pdf.js in Chrome</span>
+          <span class="note-arrow">&rarr;</span>
+        </h3>
+        <p class="note-summary">
+          Chrome process-tree RSS on 59&ndash;118 MB scans, the disableStream bandwidth trap, a +164% heap leak under forced GC, and the iOS Safari 16.7M canvas pixel limit.
         </p>
-      </li>
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="/posts/nextjs-ssr-without-redis/">Why our Next.js pods topped out at 20 RPS (and why we skipped Redis)</a>
-          <span class="index-meta">2026-12-03</span>
-        </div>
-        <p class="index-desc">
-          Tracing a root-layout cookie read on 400m Kubernetes pods, prototyping ISR with a local fixture proxy, and deciding when shared Redis cache actually matters.
-        </p>
-      </li>
-    </ul>
+      </a>
 
-    <div class="section-heading">code</div>
-    <ul class="index-list">
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="https://github.com/TokArsi/pr-lens-mcp" target="_blank" rel="noreferrer">pr-lens-mcp</a>
-          <span class="index-meta">typescript · mcp</span>
+      <a class="note-row" href="/posts/nextjs-ssr-without-redis/">
+        <div class="note-meta">
+          <span>2026-12-03</span>
+          <span class="note-metric">148 &rarr; 914 RPS &middot; 4–7&times; less CPU</span>
         </div>
-        <p class="index-desc">
-          Read-only MCP server for GitHub and self-hosted GitLab. Skips lockfile noise in diffs, filters unresolved review threads, and trims failing CI logs.
+        <h3 class="note-title">
+          <span>Why our Next.js pods topped out at 20 RPS (and why we skipped Redis)</span>
+          <span class="note-arrow">&rarr;</span>
+        </h3>
+        <p class="note-summary">
+          Tracing a root-layout cookie read on 400m Kubernetes pods, prototyping ISR with a local recording proxy, and deciding when shared Redis cache is actually worth running.
         </p>
-      </li>
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="https://github.com/TokArsi/react-video-teleport" target="_blank" rel="noreferrer">react-video-teleport</a>
-          <span class="index-meta"><a href="https://tokarsi.github.io/react-video-teleport/" target="_blank" rel="noreferrer">demo</a> · react 19</span>
+      </a>
+    </div>
+
+    <div class="sec-head" id="code">
+      <h2>Open Source</h2>
+      <span>4 repositories</span>
+    </div>
+    <div class="swiss-grid">
+      <div class="swiss-cell">
+        <div>
+          <div class="swiss-top">
+            <a class="swiss-name" href="https://github.com/TokArsi/pr-lens-mcp" target="_blank" rel="noreferrer">pr-lens-mcp</a>
+            <span class="swiss-arrow">&#8599;</span>
+          </div>
+          <p class="swiss-desc">
+            Read-only MCP server for GitHub and self-hosted GitLab. Drops lockfile noise from diffs, filters unresolved review threads, and extracts failing CI logs.
+          </p>
         </div>
-        <p class="index-desc">
-          Moves one persistent &lt;video&gt; DOM node between slots (hero, mini-player, routes) using Element.moveBefore, FLIP, and useSyncExternalStore.
-        </p>
-      </li>
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">pdf-viewer-benchmark</a>
-          <span class="index-meta">playwright · cdp</span>
+        <div class="swiss-foot">
+          <span>TypeScript &middot; MCP &middot; GitLab v4</span>
+          <a href="https://github.com/TokArsi/pr-lens-mcp" target="_blank" rel="noreferrer">Source</a>
         </div>
-        <p class="index-desc">
-          The synthetic PDF 1.4 generator, React sandbox, and headless Chrome scripts behind the PDF benchmark post.
-        </p>
-      </li>
-      <li>
-        <div class="index-row">
-          <a class="index-title" href="https://github.com/TokArsi/eslint-plugin-view-boundaries" target="_blank" rel="noreferrer">eslint-plugin-view-boundaries</a>
-          <span class="index-meta">eslint 9 · ast</span>
+      </div>
+
+      <div class="swiss-cell">
+        <div>
+          <div class="swiss-top">
+            <a class="swiss-name" href="https://github.com/TokArsi/react-video-teleport" target="_blank" rel="noreferrer">react-video-teleport</a>
+            <span class="swiss-arrow">&#8599;</span>
+          </div>
+          <p class="swiss-desc">
+            Zero-dependency library moving one persistent &lt;video&gt; DOM node across slots with Element.moveBefore, GPU FLIP flight, and zero-rerender slots.
+          </p>
         </div>
-        <p class="index-desc">
-          ESLint 9 rules keeping data-fetching libraries, API imports, and raw UI strings out of presentational View components.
-        </p>
-      </li>
-    </ul>
+        <div class="swiss-foot">
+          <span>React 19 &middot; DOM</span>
+          <a href="https://tokarsi.github.io/react-video-teleport/" target="_blank" rel="noreferrer">Live demo</a>
+        </div>
+      </div>
+
+      <div class="swiss-cell">
+        <div>
+          <div class="swiss-top">
+            <a class="swiss-name" href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">pdf-viewer-benchmark</a>
+            <span class="swiss-arrow">&#8599;</span>
+          </div>
+          <p class="swiss-desc">
+            Minimal PDF 1.4 generator, interactive React 19 viewer sandbox, and Playwright + CDP scripts measuring process-tree RSS and heap leaks.
+          </p>
+        </div>
+        <div class="swiss-foot">
+          <span>Playwright &middot; CDP &middot; pdf.js</span>
+          <a href="/posts/iframe-vs-pdfjs/">Report</a>
+        </div>
+      </div>
+
+      <div class="swiss-cell">
+        <div>
+          <div class="swiss-top">
+            <a class="swiss-name" href="https://github.com/TokArsi/eslint-plugin-view-boundaries" target="_blank" rel="noreferrer">eslint-plugin-view-boundaries</a>
+            <span class="swiss-arrow">&#8599;</span>
+          </div>
+          <p class="swiss-desc">
+            ESLint 9 AST rules keeping data-fetching libraries, API/query layer imports, and untranslated UI text out of presentational View components.
+          </p>
+        </div>
+        <div class="swiss-foot">
+          <span>ESLint 9 &middot; AST</span>
+          <a href="https://github.com/TokArsi/eslint-plugin-view-boundaries" target="_blank" rel="noreferrer">Source</a>
+        </div>
+      </div>
+    </div>
 
     <footer class="site-footer">
-      <span>Arsen Toktogonov</span>
-      <span><a href="/feed.xml">rss</a> &middot; <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">github</a></span>
+      <span>Arsen Toktogonov &middot; 2026</span>
+      <span>
+        <a href="/feed.xml">RSS</a> &middot;
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a> &middot;
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
+      </span>
     </footer>
   </div>
 </body>
