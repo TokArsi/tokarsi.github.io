@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0">
   <channel>
-    <title>Arsen Toktogonov — Engineering Notes &amp; Benchmarks</title>
+    <title>Arsen Toktogonov</title>
     <link>https://tokarsi.github.io/</link>
-    <description>Measured browser benchmarks, Next.js SSR profiling, React architecture, and AI-native tooling.</description>
+    <description>Notes on frontend engineering, browser performance, React, Next.js, and developer tools.</description>
     <language>en-us</language>
     <item>
-      <title>We Benchmarked &lt;iframe&gt; PDFium vs. pdf.js Across the Entire Chrome Process Tree</title>
+      <title>Benchmarking &lt;iframe&gt; (PDFium) vs. pdf.js in Chrome</title>
       <link>https://tokarsi.github.io/posts/iframe-vs-pdfjs/</link>
       <guid>https://tokarsi.github.io/posts/iframe-vs-pdfjs/</guid>
       <pubDate>Tue, 15 Dec 2026 09:00:00 GMT</pubDate>
-      <description>Why the C++ iframe uses less RAM myth broke on 59-118 MB PDFs, 2.2x faster loads via HTTP 206 + disableStream, fixing a +164% heap leak, and surviving iOS Safari's 16.7M canvas pixel cap.</description>
+      <description>Measuring Chrome process-tree RSS, HTTP 206 range requests, forced-GC memory leaks, and the iOS canvas pixel cap across four PDF rendering approaches.</description>
     </item>
     <item>
-      <title>One cookies() Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6x Without Redis</title>
+      <title>Why our Next.js pods topped out at 20 RPS (and why we skipped Redis)</title>
       <link>https://tokarsi.github.io/posts/nextjs-ssr-without-redis/</link>
       <guid>https://tokarsi.github.io/posts/nextjs-ssr-without-redis/</guid>
       <pubDate>Thu, 03 Dec 2026 09:00:00 GMT</pubDate>
-      <description>Diagnosing 400m Kubernetes pod CPU saturation in Next.js App Router, measuring 148 to 914 RPS via proxy fixtures, and deferring Redis until event-driven invalidation is actually required.</description>
+      <description>Measuring uncached Next.js App Router SSR on 400m Kubernetes pods, fixing root-layout cookie reads and API caching, and deciding when Redis is actually needed.</description>
     </item>
   </channel>
 </rss>

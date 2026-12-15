@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>One cookies() Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6&times; Without Redis — Arsen Toktogonov</title>
-  <meta name="description" content="Diagnosing 400m Kubernetes pod CPU saturation in Next.js App Router, measuring before/after via recorded proxy fixtures (148 to 914 RPS), and why Redis wasn't needed on day one." />
-  <meta property="og:title" content="One cookies() Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6x Without Redis" />
-  <meta property="og:description" content="How a single root-layout cookie read forced every Next.js route to private, no-store — and how ISR + data caching cut CPU/req by 4-7x." />
+  <title>Why our Next.js pods topped out at 20 RPS (and why we skipped Redis) — Arsen Toktogonov</title>
+  <meta name="description" content="Measuring uncached Next.js App Router SSR on 400m Kubernetes pods, fixing root-layout cookie reads and API caching, and deciding when Redis is actually needed." />
+  <meta property="og:title" content="Why our Next.js pods topped out at 20 RPS (and why we skipped Redis)" />
+  <meta property="og:description" content="How a root-layout cookie read disabled Next.js caching across the whole site, and how ISR cut CPU per request by 4-7x." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://tokarsi.github.io/posts/nextjs-ssr-without-redis/" />
   <link rel="stylesheet" href="/assets/style.css" />
@@ -15,251 +15,196 @@
 <body>
   <div class="wrap">
     <nav class="site-nav">
-      <a class="site-brand" href="/">tokarsi<span>.github.io</span></a>
+      <a class="site-brand" href="/">arsen toktogonov</a>
       <div class="nav-links">
-        <a href="/#writing">Writing</a>
-        <a href="/#projects">Open Source</a>
-        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="/">notes</a>
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">github</a>
+        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">linkedin</a>
         <button id="theme-toggle" class="theme-btn" type="button">dark</button>
       </div>
     </nav>
 
     <article>
-      <h1>One <code>cookies()</code> Call Choked Our Next.js Pods at 20 RPS. We Cut SSR CPU by 6&times; Without Redis</h1>
+      <h1>Why our Next.js pods topped out at 20 RPS (and why we skipped Redis)</h1>
       <div class="meta-line">
-        <span>Arsen Toktogonov</span>
-        <span>&middot;</span>
         <span>2026-12-03</span>
-        <span>&middot;</span>
-        <span>6 min read</span>
       </div>
 
-      <p class="lead">
-        When a Next.js App Router storefront starts struggling under modest traffic, the reflex in almost every engineering meeting is identical: <em>&ldquo;Add Redis for shared cache and double the Kubernetes replicas.&rdquo;</em>
+      <p>
+        We had a public Next.js App Router site running on Kubernetes pods capped at <code>400m</code> CPU and <code>512Mi</code> memory, with two replicas per cluster and no autoscaling. Before launching traffic campaigns, two questions came up: will uncached SSR hold up under load, and do we need to wire up Redis so multiple pods share cache?
       </p>
 
       <p>
-        Before touching infrastructure on our 400m CPU / 512Mi Kubernetes pods, we spent a day measuring what the Node process was actually doing. It turned out neither Redis nor CDN tuning would have cached a single page &mdash; because two innocent lines of application code forced the entire site to emit <code>private, no-store</code>.
+        Instead of guessing, I spent a day measuring the staging pod and testing a small caching prototype locally.
       </p>
 
-      <div class="stat-grid">
-        <div class="stat-card">
-          <div class="stat-value">4&ndash;7&times;</div>
-          <div class="stat-label">Less CPU time per request across core routes after fixing root-layout caching</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">148 &rarr; 914</div>
-          <div class="stat-label">Requests/sec on <code>/programs/&lt;slug&gt;</code> on a single Next.js process (6.2&times;)</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">0</div>
-          <div class="stat-label">Redis clusters provisioned on phase 1 &mdash; pods stayed completely stateless</div>
-        </div>
-      </div>
-
-      <h2><span class="sec-num">01</span> Measuring the 400m Pod Before Touching Code</h2>
+      <h2>What the staging pod actually did</h2>
       <p>
-        To isolate rendering from backend latency, we hit <code>/about</code> &mdash; a purely static marketing page making <strong>zero</strong> API calls &mdash; on a single staging pod (<code>400m</code> CPU limit) with bursts of 10, 20, and 40 concurrent requests.
+        First, I tested single-request latency with <code>curl</code> (9 runs per page, measured from TLS ready to TTFB). Static pages with zero API calls answered in 23&ndash;29 ms. Data-heavy routes like <code>/programs/&lt;slug&gt;</code> took 558&ndash;748 ms, mostly waiting on a 579 ms upstream catalog request that fetched 100 courses just to render a &ldquo;Related programs&rdquo; section.
+      </p>
+      <p>
+        Next, I ran bursts of 10, 20, and 40 concurrent requests against <code>/about</code> (zero upstream calls, pure React SSR) on the single 400m staging pod:
       </p>
 
-      <figure class="chart-card">
+      <figure class="chart">
         <div class="chart-scroll">
-        <svg viewBox="0 0 720 215" role="img" aria-label="Single 400m Kubernetes pod latency under concurrency">
-          <style>
-            .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
-            .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
-            .grid { stroke: var(--border); stroke-width: 1; }
-          </style>
-          <!-- Y axis: 0 to 1600 ms -> y=175 (0) to y=35 (1600) => 140px / 1600 = 0.0875 px/ms -->
-          <line x1="70" y1="175" x2="630" y2="175" class="grid" />
-          <line x1="70" y1="140" x2="630" y2="140" class="grid" stroke-dasharray="3 3" />
-          <line x1="70" y1="105" x2="630" y2="105" class="grid" stroke-dasharray="3 3" />
-          <line x1="70" y1="70" x2="630" y2="70" class="grid" stroke-dasharray="3 3" />
-          <line x1="70" y1="35" x2="630" y2="35" class="grid" stroke-dasharray="3 3" />
-          <text x="60" y="179" class="t-sub" text-anchor="end">0 ms</text>
-          <text x="60" y="144" class="t-sub" text-anchor="end">400 ms</text>
-          <text x="60" y="109" class="t-sub" text-anchor="end">800 ms</text>
-          <text x="60" y="74" class="t-sub" text-anchor="end">1200 ms</text>
-          <text x="60" y="39" class="t-sub" text-anchor="end">1600 ms</text>
+          <svg viewBox="0 0 720 210" role="img" aria-label="Staging 400m pod latency under concurrency">
+            <style>
+              .sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
+              .val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
+              .g { stroke: var(--border); stroke-width: 1; }
+            </style>
+            <line x1="70" y1="172" x2="645" y2="172" class="g" />
+            <line x1="70" y1="137" x2="645" y2="137" class="g" stroke-dasharray="3 3" />
+            <line x1="70" y1="102" x2="645" y2="102" class="g" stroke-dasharray="3 3" />
+            <line x1="70" y1="67" x2="645" y2="67" class="g" stroke-dasharray="3 3" />
+            <line x1="70" y1="32" x2="645" y2="32" class="g" stroke-dasharray="3 3" />
+            <text x="60" y="176" class="sub" text-anchor="end">0 ms</text>
+            <text x="60" y="141" class="sub" text-anchor="end">400 ms</text>
+            <text x="60" y="106" class="sub" text-anchor="end">800 ms</text>
+            <text x="60" y="71" class="sub" text-anchor="end">1200 ms</text>
+            <text x="60" y="36" class="sub" text-anchor="end">1600 ms</text>
 
-          <!-- X: 1, 10, 20, 40 at 115, 275, 435, 595 -->
-          <text x="115" y="196" class="t-sub" text-anchor="middle">1 req</text>
-          <text x="275" y="196" class="t-sub" text-anchor="middle">10 concurrent</text>
-          <text x="435" y="196" class="t-sub" text-anchor="middle">20 concurrent</text>
-          <text x="595" y="196" class="t-sub" text-anchor="middle">40 concurrent</text>
+            <text x="115" y="194" class="sub" text-anchor="middle">1 req</text>
+            <text x="285" y="194" class="sub" text-anchor="middle">10 concurrent</text>
+            <text x="455" y="194" class="sub" text-anchor="middle">20 concurrent</text>
+            <text x="625" y="194" class="sub" text-anchor="middle">40 concurrent</text>
 
-          <!-- Worst latency: 68, 711, 1110, 1563 -->
-          <polyline fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="5 3"
-            points="115,169.0 275,112.8 435,77.9 595,38.2" />
-          <circle cx="115" cy="169.0" r="3.5" fill="var(--accent)" />
-          <circle cx="275" cy="112.8" r="3.5" fill="var(--accent)" />
-          <circle cx="435" cy="77.9" r="3.5" fill="var(--accent)" />
-          <circle cx="595" cy="38.2" r="3.5" fill="var(--accent)" />
-          <text x="275" y="103" class="t-val" text-anchor="middle">711 ms</text>
-          <text x="435" y="68" class="t-val" text-anchor="middle">1,110 ms</text>
-          <text x="572" y="29" class="t-val" text-anchor="middle">1,563 ms</text>
+            <!-- Worst: 68, 711, 1110, 1563 -->
+            <polyline fill="none" stroke="var(--bar-b)" stroke-width="2" stroke-dasharray="5 3"
+              points="115,166.0 285,109.8 455,74.9 625,35.2" />
+            <circle cx="115" cy="166.0" r="3" fill="var(--bar-b)" />
+            <circle cx="285" cy="109.8" r="3" fill="var(--bar-b)" />
+            <circle cx="455" cy="74.9" r="3" fill="var(--bar-b)" />
+            <circle cx="625" cy="35.2" r="3" fill="var(--bar-b)" />
+            <text x="285" y="100" class="val" text-anchor="middle">711 ms</text>
+            <text x="455" y="65" class="val" text-anchor="middle">1,110 ms</text>
+            <text x="625" y="25" class="val" text-anchor="end">1,563 ms</text>
 
-          <!-- Median latency: 68, 227, 794, 1140 -->
-          <polyline fill="none" stroke="var(--accent-3)" stroke-width="2.5"
-            points="115,169.0 275,155.1 435,105.5 595,75.3" />
-          <circle cx="115" cy="169.0" r="4" fill="var(--accent-3)" />
-          <circle cx="275" cy="155.1" r="4" fill="var(--accent-3)" />
-          <circle cx="435" cy="105.5" r="4" fill="var(--accent-3)" />
-          <circle cx="595" cy="75.3" r="4" fill="var(--accent-3)" />
-          <text x="275" y="146" class="t-val" text-anchor="middle">227 ms</text>
-          <text x="435" y="122" class="t-val" text-anchor="middle">794 ms</text>
-          <text x="572" y="92" class="t-val" text-anchor="middle">1,140 ms</text>
+            <!-- Median: 68, 227, 794, 1140 -->
+            <polyline fill="none" stroke="var(--bar-a)" stroke-width="2.2"
+              points="115,166.0 285,152.1 455,102.5 625,72.3" />
+            <circle cx="115" cy="166.0" r="3.5" fill="var(--bar-a)" />
+            <circle cx="285" cy="152.1" r="3.5" fill="var(--bar-a)" />
+            <circle cx="455" cy="102.5" r="3.5" fill="var(--bar-a)" />
+            <circle cx="625" cy="72.3" r="3.5" fill="var(--bar-a)" />
+            <text x="285" y="143" class="val" text-anchor="middle">227 ms</text>
+            <text x="455" y="119" class="val" text-anchor="middle">794 ms</text>
+            <text x="625" y="88" class="val" text-anchor="end">1,140 ms</text>
 
-          <!-- Cached /healthz reference at 40 concurrent: 50ms -->
-          <line x1="70" y1="170.6" x2="630" y2="170.6" stroke="var(--accent-2)" stroke-width="1.5" />
-          <text x="625" y="164" class="t-sub" text-anchor="end" fill="var(--accent-2)">cached /healthz @ 40 conc: 50 ms median</text>
-
-          <!-- Legend -->
-          <line x1="85" y1="18" x2="105" y2="18" stroke="var(--accent-3)" stroke-width="2.5" />
-          <text x="112" y="22" class="t-sub">/about median</text>
-          <line x1="225" y1="18" x2="245" y2="18" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="5 3" />
-          <text x="252" y="22" class="t-sub">/about worst (p100)</text>
-        </svg>
+            <line x1="80" y1="16" x2="100" y2="16" stroke="var(--bar-a)" stroke-width="2.2" />
+            <text x="107" y="20" class="sub">/about median</text>
+            <line x1="220" y1="16" x2="240" y2="16" stroke="var(--bar-b)" stroke-width="2" stroke-dasharray="5 3" />
+            <text x="247" y="20" class="sub">/about worst (p100)</text>
+          </svg>
         </div>
         <figcaption>
-          <span>Fig 1. Single staging pod (400m CPU, 512Mi) rendering uncached /about (0 API calls).</span>
-          <span>Throughput capped at 14&ndash;25 RPS</span>
+          Fig 1. Single staging pod (400m CPU) on /about (0 API calls). Throughput plateaued at 14&ndash;25 RPS. By comparison, cached /healthz at 40 concurrent requests returned 50 ms median / 70 ms worst.
         </figcaption>
       </figure>
 
       <p>
-        The math is brutal and simple: single-threaded React SSR costs ~20 ms of CPU per render on that pod. With <code>0.4</code> of one core, the ceiling is ~20 pages/sec &mdash; before even counting data-heavy pages like <code>/programs/&lt;slug&gt;</code> (which spent an extra 558&ndash;748 ms waiting on 2&ndash;4 uncached upstream API calls).
+        Single-threaded SSR took about 20 ms of CPU per render. Divided into 0.4 cores, that caps a pod around 20 light pages per second (and roughly half that for data-rich pages).
       </p>
 
-      <h2><span class="sec-num">02</span> Why Redis Wouldn&rsquo;t Have Cached a Single Byte</h2>
+      <h2>Why nothing was cached</h2>
       <p>
-        Inspecting the <code>next build</code> route table and live response headers explained everything in ten seconds:
+        Checking <code>next build</code> showed every route except <code>/healthz</code> marked dynamic, even static pages like <code>/about</code> and <code>/documents</code>. Live responses came back with:
       </p>
 
 <pre><code>cache-control: private, no-cache, no-store, max-age=0, must-revalidate</code></pre>
 
       <p>
-        Every route in the application &mdash; including <code>/about</code> and <code>/documents</code> &mdash; was marked <code>&fnof; (Dynamic)</code>. Two lines caused the entire tree to opt out of caching:
+        Two things in the codebase caused this:
       </p>
       <ol>
-        <li><strong>A cookie check in <code>src/app/layout.tsx</code>:</strong> The root layout called <code>isAuthenticated()</code>, which read an auth cookie on the server to toggle a header button. In Next.js App Router, touching <code>cookies()</code> in the root layout forces <em>every descendant route</em> into dynamic SSR on every request.</li>
-        <li><strong>Default <code>cache: "no-store"</code> in the API client:</strong> Public anonymous catalog calls went through the same <code>no-store</code> helper as authenticated user endpoints.</li>
+        <li><code>src/app/layout.tsx</code> called <code>isAuthenticated()</code> to check an auth cookie on the server. Reading <code>cookies()</code> in the root layout forces every child route in Next.js App Router to opt out of static/ISR caching.</li>
+        <li>Our shared API helper passed <code>cache: "no-store"</code> by default on every request, including anonymous public catalog reads.</li>
       </ol>
-
-      <h2><span class="sec-num">03</span> Controlled Prototype: Before vs. After</h2>
       <p>
-        To eliminate upstream network jitter, we ran a local production build behind a lightweight recording proxy that replayed captured staging responses from memory, then hammered each route with 16 concurrent clients for 5 seconds. The prototype made three code changes:
+        With those two lines in place, neither a load balancer cache nor a Redis handler could have stored a single response.
       </p>
-      <ol>
-        <li>Moved auth header state detection to the client so <code>layout.tsx</code> no longer reads cookies during SSR.</li>
-        <li>Enabled <code>next: { revalidate: 300 }</code> on anonymous public platform reads.</li>
-        <li>Added <code>export const revalidate = 300</code> + empty <code>generateStaticParams()</code> on slug pages (render on first hit, revalidate in background without pre-building thousands of slugs at deploy time).</li>
-      </ol>
 
-      <figure class="chart-card">
+      <h2>Before vs. after prototype</h2>
+      <p>
+        To measure the fix cleanly without network noise, I ran a local production build on an Apple M1 behind a small proxy that recorded staging API responses once and replayed them from memory, hitting each route with 16 concurrent clients for 5 seconds.
+      </p>
+      <p>
+        The prototype made three changes: moved auth header detection to the client, cached anonymous platform reads for 300 seconds, and added <code>revalidate = 300</code> with an empty <code>generateStaticParams()</code> on slug pages (so detail pages render on first request instead of at build time).
+      </p>
+
+      <figure class="chart">
         <div class="chart-scroll">
-        <svg viewBox="0 0 740 260" role="img" aria-label="Next.js Throughput RPS Before vs After Caching">
-          <style>
-            .t-lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
-            .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
-            .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
-            .grid { stroke: var(--border); stroke-width: 1; }
-          </style>
-          <!-- Scale: 0 to 2000 RPS -> x=165 to x=625 (460px / 2000 = 0.23 px/rps) -->
-          <line x1="165" y1="26" x2="165" y2="242" class="grid" />
-          <line x1="280" y1="26" x2="280" y2="242" class="grid" stroke-dasharray="3 3" />
-          <line x1="395" y1="26" x2="395" y2="242" class="grid" stroke-dasharray="3 3" />
-          <line x1="510" y1="26" x2="510" y2="242" class="grid" stroke-dasharray="3 3" />
-          <line x1="625" y1="26" x2="625" y2="242" class="grid" stroke-dasharray="3 3" />
-          <text x="165" y="18" class="t-sub" text-anchor="middle">0 RPS</text>
-          <text x="280" y="18" class="t-sub" text-anchor="middle">500</text>
-          <text x="395" y="18" class="t-sub" text-anchor="middle">1000</text>
-          <text x="510" y="18" class="t-sub" text-anchor="middle">1500</text>
-          <text x="625" y="18" class="t-sub" text-anchor="middle">2000</text>
+          <svg viewBox="0 0 740 256" role="img" aria-label="Next.js throughput before and after caching">
+            <style>
+              .lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
+              .sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
+              .val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
+              .g { stroke: var(--border); stroke-width: 1; }
+            </style>
+            <line x1="165" y1="24" x2="165" y2="238" class="g" />
+            <line x1="280" y1="24" x2="280" y2="238" class="g" stroke-dasharray="3 3" />
+            <line x1="395" y1="24" x2="395" y2="238" class="g" stroke-dasharray="3 3" />
+            <line x1="510" y1="24" x2="510" y2="238" class="g" stroke-dasharray="3 3" />
+            <line x1="625" y1="24" x2="625" y2="238" class="g" stroke-dasharray="3 3" />
+            <text x="165" y="16" class="sub" text-anchor="middle">0 RPS</text>
+            <text x="280" y="16" class="sub" text-anchor="middle">500</text>
+            <text x="395" y="16" class="sub" text-anchor="middle">1000</text>
+            <text x="510" y="16" class="sub" text-anchor="middle">1500</text>
+            <text x="625" y="16" class="sub" text-anchor="middle">2000</text>
 
-          <!-- /about: 290 -> 999 -->
-          <text x="8" y="48" class="t-lbl">/about</text>
-          <rect x="165" y="34" width="66.7" height="12" rx="2" fill="var(--muted)" opacity="0.45" />
-          <text x="238" y="44" class="t-sub">290 (4.2 ms CPU)</text>
-          <rect x="165" y="49" width="229.8" height="13" rx="2" fill="var(--accent-2)" opacity="0.88" />
-          <text x="401" y="59" class="t-val">999 RPS (1.1 ms CPU · 3.8&times;)</text>
+            <text x="4" y="46" class="lbl">/about</text>
+            <rect x="165" y="33" width="66.7" height="12" rx="2" fill="var(--bar-c)" />
+            <text x="238" y="43" class="sub">290 (4.2 ms CPU)</text>
+            <rect x="165" y="48" width="229.8" height="12" rx="2" fill="var(--bar-a)" />
+            <text x="401" y="58" class="val">999 RPS (1.1 ms CPU)</text>
 
-          <!-- /: 223 -> 970 -->
-          <text x="8" y="92" class="t-lbl">/</text>
-          <rect x="165" y="78" width="51.3" height="12" rx="2" fill="var(--muted)" opacity="0.45" />
-          <text x="223" y="88" class="t-sub">223 (5.5 ms CPU)</text>
-          <rect x="165" y="93" width="223.1" height="13" rx="2" fill="var(--accent-2)" opacity="0.88" />
-          <text x="395" y="103" class="t-val">970 RPS (1.1 ms CPU · 5.0&times;)</text>
+            <text x="4" y="90" class="lbl">/</text>
+            <rect x="165" y="77" width="51.3" height="12" rx="2" fill="var(--bar-c)" />
+            <text x="223" y="87" class="sub">223 (5.5 ms CPU)</text>
+            <rect x="165" y="92" width="223.1" height="12" rx="2" fill="var(--bar-a)" />
+            <text x="395" y="102" class="val">970 RPS (1.1 ms CPU)</text>
 
-          <!-- /programs/<slug>: 148 -> 914 -->
-          <text x="8" y="136" class="t-lbl">/programs/&lt;slug&gt;</text>
-          <rect x="165" y="122" width="34.0" height="12" rx="2" fill="var(--muted)" opacity="0.45" />
-          <text x="206" y="132" class="t-sub">148 (8.3 ms CPU)</text>
-          <rect x="165" y="137" width="210.2" height="13" rx="2" fill="var(--accent-2)" opacity="0.88" />
-          <text x="382" y="147" class="t-val">914 RPS (1.2 ms CPU · 6.9&times;)</text>
+            <text x="4" y="134" class="lbl">/programs/&lt;slug&gt;</text>
+            <rect x="165" y="121" width="34.0" height="12" rx="2" fill="var(--bar-c)" />
+            <text x="206" y="131" class="sub">148 (8.3 ms CPU)</text>
+            <rect x="165" y="136" width="210.2" height="12" rx="2" fill="var(--bar-a)" />
+            <text x="382" y="146" class="val">914 RPS (1.2 ms CPU · 6.9&times; less CPU)</text>
 
-          <!-- /events: 291 -> 1590 -->
-          <text x="8" y="180" class="t-lbl">/events</text>
-          <rect x="165" y="166" width="66.9" height="12" rx="2" fill="var(--muted)" opacity="0.45" />
-          <text x="238" y="176" class="t-sub">291 (4.2 ms CPU)</text>
-          <rect x="165" y="181" width="365.7" height="13" rx="2" fill="var(--accent-2)" opacity="0.88" />
-          <text x="537" y="191" class="t-val">1,590 (0.7 ms · 6.0&times;)</text>
+            <text x="4" y="178" class="lbl">/events</text>
+            <rect x="165" y="165" width="66.9" height="12" rx="2" fill="var(--bar-c)" />
+            <text x="238" y="175" class="sub">291 (4.2 ms CPU)</text>
+            <rect x="165" y="180" width="365.7" height="12" rx="2" fill="var(--bar-a)" />
+            <text x="537" y="190" class="val">1,590 (0.7 ms CPU)</text>
 
-          <!-- /events/<slug>: 371 -> 1856 -->
-          <text x="8" y="224" class="t-lbl">/events/&lt;slug&gt;</text>
-          <rect x="165" y="210" width="85.3" height="12" rx="2" fill="var(--muted)" opacity="0.45" />
-          <text x="257" y="220" class="t-sub">371 (3.2 ms CPU)</text>
-          <rect x="165" y="225" width="426.9" height="13" rx="2" fill="var(--accent-2)" opacity="0.88" />
-          <text x="598" y="235" class="t-val">1,856 (0.6 ms · 5.3&times;)</text>
-        </svg>
+            <text x="4" y="222" class="lbl">/events/&lt;slug&gt;</text>
+            <rect x="165" y="209" width="85.3" height="12" rx="2" fill="var(--bar-c)" />
+            <text x="257" y="219" class="sub">371 (3.2 ms CPU)</text>
+            <rect x="165" y="224" width="426.9" height="12" rx="2" fill="var(--bar-a)" />
+            <text x="598" y="234" class="val">1,856 (0.6 ms CPU)</text>
+          </svg>
         </div>
         <figcaption>
-          <span>Fig 2. Single production Next.js process (Apple M1, 16 concurrent clients, 5s/route).</span>
-          <span>Gray = before · Green = after ISR + data cache</span>
+          Fig 2. Single Next.js process (Apple M1, 16 concurrent clients, 5s/route, zero upstream latency via memory proxy). Gray = uncached, dark = ISR + 300s data cache.
         </figcaption>
       </figure>
 
-      <h2><span class="sec-num">04</span> Why We Deferred Redis</h2>
       <p>
-        Once caching worked, the inevitable multi-pod question followed: <em>&ldquo;With multiple Kubernetes replicas across clusters, don&rsquo;t we need a shared Redis cache handler?&rdquo;</em>
-      </p>
-      <p>
-        Separating <strong>time-based freshness</strong> from <strong>event-driven invalidation</strong> made the decision trivial:
+        CPU time per request dropped by 3.8&ndash;6.9&times; depending on the route, and cache hits made zero requests to the upstream platform. Note that these local M1 numbers do not replace a real load test on staging hardware; they isolate the relative reduction in Node render work.
       </p>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Requirement</th>
-              <th>Pod ISR + Load Balancer <code>s-maxage</code></th>
-              <th>Shared Redis Cache Handler</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>Freshness within 5 min (timer)</td><td class="good">Sufficient &mdash; zero infra ops</td><td>Overkill</td></tr>
-            <tr><td>Instant cross-pod purge on admin edit</td><td>Pods drift up to TTL window</td><td class="good">Required (event-driven <code>revalidateTag</code>)</td></tr>
-            <tr><td>Failure blast radius</td><td class="good">Pods stay independent &amp; stateless</td><td>Adds external cache dependency</td></tr>
-          </tbody>
-        </table>
-      </div>
-
+      <h2>Do we need Redis across multiple pods?</h2>
       <p>
-        We shipped code-level caching and ISR first, let the upstream balancer cache public <code>s-maxage</code> responses, and kept pods stateless. Redis stays cleanly on the shelf until instant cross-pod invalidation becomes a real product requirement.
+        With time-based revalidation (5-minute TTL), no. Each pod can independently rebuild its own stale entry on a timer, and the load balancer sitting in front of the pods already caches responses with <code>s-maxage</code>. Pods stay stateless and there is no Redis instance to operate or fail.
       </p>
-
-      <div class="callout">
-        <div class="callout-title">Checklist for Any Next.js App Router Deployment</div>
-        Check your <code>next build</code> output first. If static marketing pages show <code>&fnof; (Dynamic)</code>, grep your root <code>layout.tsx</code> for <code>cookies()</code> or <code>headers()</code> before spending a cent on Redis or autoscaling.
-      </div>
+      <p>
+        Redis only becomes necessary if content edits in the admin panel must appear on every pod immediately via event-driven <code>revalidateTag</code> / <code>revalidatePath</code>. Until that requirement exists, fixing the code first and letting pod ISR + balancer caching do the work is simpler and cheaper.
+      </p>
     </article>
 
     <footer class="site-footer">
-      <a href="/">&larr; All posts</a>
-      <span>
-        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">GitHub</a> &middot;
-        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
-      </span>
+      <a href="/">&larr; back to notes</a>
+      <span><a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">github</a></span>
     </footer>
   </div>
 </body>

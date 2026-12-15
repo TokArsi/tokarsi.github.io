@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>We Benchmarked &lt;iframe&gt; PDFium vs. pdf.js Across the Entire Chrome Process Tree — Arsen Toktogonov</title>
-  <meta name="description" content="Measuring OS process-tree RAM, HTTP 206 Partial Content, forced-GC memory leaks, and iOS Safari's 16.7M canvas pixel ceiling across 4 PDF viewer strategies in React." />
-  <meta property="og:title" content="We Benchmarked <iframe> PDFium vs. pdf.js Across the Entire Chrome Process Tree" />
-  <meta property="og:description" content="Why the 'C++ iframe uses less RAM' myth broke on 59–118 MB PDFs, 2.2x faster loads via HTTP 206 + disableStream, and fixing a +164% heap leak." />
+  <title>Benchmarking &lt;iframe&gt; (PDFium) vs. pdf.js in Chrome — Arsen Toktogonov</title>
+  <meta name="description" content="Measuring Chrome process-tree RSS, HTTP 206 range requests, forced-GC memory leaks, and the iOS canvas pixel cap across four PDF rendering approaches." />
+  <meta property="og:title" content="Benchmarking <iframe> (PDFium) vs. pdf.js in Chrome" />
+  <meta property="og:description" content="Full Chrome process-tree RAM, HTTP 206 partial content, forced-GC leaks, and mobile Safari canvas limits." />
   <meta property="og:type" content="article" />
   <meta property="og:url" content="https://tokarsi.github.io/posts/iframe-vs-pdfjs/" />
   <link rel="stylesheet" href="/assets/style.css" />
@@ -15,309 +15,277 @@
 <body>
   <div class="wrap">
     <nav class="site-nav">
-      <a class="site-brand" href="/">tokarsi<span>.github.io</span></a>
+      <a class="site-brand" href="/">arsen toktogonov</a>
       <div class="nav-links">
-        <a href="/#writing">Writing</a>
-        <a href="/#projects">Open Source</a>
-        <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">Benchmark Repo</a>
+        <a href="/">notes</a>
+        <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">repo</a>
+        <a href="https://github.com/TokArsi" target="_blank" rel="noreferrer">github</a>
         <button id="theme-toggle" class="theme-btn" type="button">dark</button>
       </div>
     </nav>
 
     <article>
-      <h1>We Benchmarked <code>&lt;iframe&gt;</code> PDFium vs. <code>pdf.js</code> Across the Entire Chrome Process Tree</h1>
+      <h1>Benchmarking <code>&lt;iframe&gt;</code> (PDFium) vs. <code>pdf.js</code> in Chrome</h1>
       <div class="meta-line">
-        <span>Arsen Toktogonov</span>
-        <span>&middot;</span>
         <span>2026-12-15</span>
-        <span>&middot;</span>
-        <span>8 min read</span>
         <span>&middot;</span>
         <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">github.com/TokArsi/pdf-viewer-benchmark</a>
       </div>
 
-      <p class="lead">
-        Ask any frontend team how to render PDFs in React and you will hear the same dogma: <em>&ldquo;Just drop an <code>&lt;iframe&gt;</code> in. Zero JS bundle, native C++ PDFium in Chrome &mdash; way faster and lighter on memory than <code>pdf.js</code>.&rdquo;</em>
+      <p>
+        We needed to migrate a PDF viewer onto a new React frontend and give content authors concrete upload limits (maximum file size and page count). The feature list was straightforward: page jump, zoom, print, fullscreen, download restrictions, and mobile support.
       </p>
 
       <p>
-        We had to make this call for real &mdash; with zoom, print, download restrictions, mobile Safari/Android users, and hard upload limits for content authors. Instead of repeating vendor blog posts that never show a single measurement, I wrote a standalone PDF 1.4 generator and a Playwright + CDP harness that measures <strong>the entire Chrome OS process tree</strong>. Several &ldquo;obvious&rdquo; truths broke on contact with real numbers.
+        The existing page used a plain <code>&lt;iframe src="file.pdf#toolbar=0&amp;navpanes=0"&gt;</code>. The usual argument for keeping an iframe is that Chrome renders PDFs in C++ via PDFium, so it must be lighter on memory and faster than shipping <code>pdfjs-dist</code>. I could not find any public benchmark that actually measured Chrome&rsquo;s total process memory (including PDFium and Web Workers) across large scanned PDFs, so I built a small harness and ran the numbers myself.
       </p>
 
-      <div class="stat-grid">
-        <div class="stat-card">
-          <div class="stat-value">+18&ndash;27%</div>
-          <div class="stat-label">More OS RAM used by native <code>&lt;iframe&gt;</code> PDFium vs. single-page <code>pdf.js</code> on 59&ndash;118 MB scans</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">2.2&times;</div>
-          <div class="stat-label">Faster Time-to-First-Page under 20 Mbps + 4&times; CPU via HTTP <code>206</code> + <code>disableStream</code></div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">+164%</div>
-          <div class="stat-label">Retained JS heap leak across 5 PDFs when omitting <code>pdf.destroy()</code> &amp; <code>page.cleanup()</code></div>
-        </div>
-      </div>
-
-      <h2><span class="sec-num">01</span> Why DevTools JS Heap Lies About <code>&lt;iframe&gt;</code></h2>
+      <h2>Test setup</h2>
       <p>
-        If you inspect an <code>&lt;iframe src="report.pdf"&gt;</code> in Chrome DevTools Memory tab, JS Heap reads almost <strong>0 MB</strong>. That is an illusion: Chrome isolates PDFium in a separate native plugin/renderer process, while <code>pdf.js</code> splits work across the Renderer, a Web Worker, and GPU canvas textures.
+        To keep the repo self-contained, I wrote a minimal PDF 1.4 generator (<a href="https://github.com/TokArsi/pdf-viewer-benchmark/blob/main/scripts/generate-pdfs.mjs" target="_blank" rel="noreferrer"><code>generate-pdfs.mjs</code></a>) with a real byte-offset <code>xref</code> table and zlib streams. It builds 10 fixtures: text-only PDFs (10 to 500 pages), vector-heavy PDFs (2,500 curves per page), and raster scan PDFs from 5.9 MB up to 118.4 MB.
       </p>
       <p>
-        To measure apples-to-apples memory, the benchmark launches a <strong>fresh Chrome instance per test case</strong> tagged with a unique CLI flag (<code>--pdfbench-&lt;id&gt;</code>), snapshots clean baseline RSS, walks the entire descendant PID tree via <code>ps -eo pid,ppid,rss,command</code> (Browser + Renderer + Web Worker + GPU + PDFium), and subtracts baseline.
+        A local Node HTTP server serves them with <code>Cache-Control: no-store</code> and toggleable <code>Accept-Ranges: bytes</code> (<code>206 Partial Content</code>). Headless Chrome (<code>--headless=new</code>, <code>1280&times;800</code>, <code>deviceScaleFactor: 2</code>) runs four implementations side by side:
+      </p>
+      <ul>
+        <li><code>iframe</code>: native browser viewer (PDFium in Chrome).</li>
+        <li><code>legacy-canvas</code>: a typical React <code>pdf.js</code> wrapper with no <code>destroy()</code>/<code>cleanup()</code> calls, uncapped DPR, and print via a second <code>fetch()</code>.</li>
+        <li><code>optimized-canvas</code>: single-page <code>pdfjs-dist@4.10.38</code> with explicit cleanup, DPR/pixel capping, debounced <code>ResizeObserver</code>, and <code>pdf.getData()</code> for printing.</li>
+        <li><code>naive-all-pages</code>: rendering every page into the DOM at once without virtualization.</li>
+      </ul>
+
+      <h2>Memory across the full Chrome process tree</h2>
+      <p>
+        Looking at V8 JS Heap alone is misleading here because PDFium runs outside V8 in a separate process, while <code>pdf.js</code> splits work between the renderer, a Web Worker, and GPU canvas buffers.
+      </p>
+      <p>
+        For each test case, <a href="https://github.com/TokArsi/pdf-viewer-benchmark/blob/main/scripts/run-deep-probe.mjs" target="_blank" rel="noreferrer"><code>run-deep-probe.mjs</code></a> spawns a fresh Chrome process with a unique CLI flag, records baseline RSS, loads the document, walks all descendant PIDs via <code>ps -eo pid,ppid,rss,command</code>, and subtracts the baseline.
       </p>
 
-      <figure class="chart-card">
+      <figure class="chart">
         <div class="chart-scroll">
-        <svg viewBox="0 0 720 235" role="img" aria-label="Chrome Process-Tree RAM Delta comparison">
-          <style>
-            .t-lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
-            .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
-            .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 600; fill: var(--ink); }
-            .grid { stroke: var(--border); stroke-width: 1; }
-          </style>
-          <!-- Grid -->
-          <line x1="210" y1="24" x2="210" y2="210" class="grid" />
-          <line x1="350" y1="24" x2="350" y2="210" class="grid" stroke-dasharray="3 3" />
-          <line x1="490" y1="24" x2="490" y2="210" class="grid" stroke-dasharray="3 3" />
-          <line x1="630" y1="24" x2="630" y2="210" class="grid" stroke-dasharray="3 3" />
-          <text x="210" y="16" class="t-sub" text-anchor="middle">0 MB</text>
-          <text x="350" y="16" class="t-sub" text-anchor="middle">+333 MB</text>
-          <text x="490" y="16" class="t-sub" text-anchor="middle">+666 MB</text>
-          <text x="630" y="16" class="t-sub" text-anchor="middle">+1000 MB</text>
+          <svg viewBox="0 0 720 225" role="img" aria-label="Chrome process tree RSS delta by PDF viewer mode">
+            <style>
+              .lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
+              .sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
+              .val { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 600; fill: var(--ink); }
+              .g { stroke: var(--border); stroke-width: 1; }
+            </style>
+            <line x1="205" y1="22" x2="205" y2="208" class="g" />
+            <line x1="345" y1="22" x2="345" y2="208" class="g" stroke-dasharray="3 3" />
+            <line x1="485" y1="22" x2="485" y2="208" class="g" stroke-dasharray="3 3" />
+            <line x1="625" y1="22" x2="625" y2="208" class="g" stroke-dasharray="3 3" />
+            <text x="205" y="14" class="sub" text-anchor="middle">0 MB</text>
+            <text x="345" y="14" class="sub" text-anchor="middle">+333 MB</text>
+            <text x="485" y="14" class="sub" text-anchor="middle">+666 MB</text>
+            <text x="625" y="14" class="sub" text-anchor="middle">+1000 MB</text>
 
-          <!-- Group 1: 59 MB PDF -->
-          <text x="8" y="42" class="t-lbl" font-weight="700">images-100p-50mb.pdf (59 MB)</text>
+            <text x="4" y="40" class="lbl" font-weight="600">images-100p-50mb.pdf (59 MB)</text>
+            <text x="12" y="61" class="sub">optimized pdf.js</text>
+            <rect x="205" y="50" width="251.6" height="15" rx="2" fill="var(--bar-a)" />
+            <text x="464" y="61" class="val">+599 MB</text>
 
-          <text x="16" y="64" class="t-sub">Optimized pdf.js</text>
-          <rect x="210" y="52" width="251.6" height="16" rx="3" fill="var(--accent-2)" opacity="0.88" />
-          <text x="469" y="64" class="t-val">+599 MB</text>
+            <text x="12" y="83" class="sub">unoptimized pdf.js</text>
+            <rect x="205" y="72" width="270.1" height="15" rx="2" fill="var(--bar-c)" />
+            <text x="483" y="83" class="val">+643 MB</text>
 
-          <text x="16" y="86" class="t-sub">Unoptimized pdf.js</text>
-          <rect x="210" y="74" width="270.1" height="16" rx="3" fill="var(--accent-3)" opacity="0.72" />
-          <text x="488" y="86" class="t-val">+643 MB</text>
+            <text x="12" y="105" class="sub">iframe (PDFium)</text>
+            <rect x="205" y="94" width="298.2" height="15" rx="2" fill="var(--bar-b)" />
+            <text x="511" y="105" class="val">+710 MB (+18.5%)</text>
 
-          <text x="16" y="108" class="t-sub">Native iframe (PDFium)</text>
-          <rect x="210" y="96" width="298.2" height="16" rx="3" fill="var(--accent)" opacity="0.85" />
-          <text x="516" y="108" class="t-val">+710 MB (+18.5%)</text>
+            <text x="4" y="138" class="lbl" font-weight="600">images-200p-100mb.pdf (118 MB)</text>
+            <text x="12" y="159" class="sub">optimized pdf.js</text>
+            <rect x="205" y="148" width="299.0" height="15" rx="2" fill="var(--bar-a)" />
+            <text x="512" y="159" class="val">+712 MB</text>
 
-          <!-- Group 2: 118 MB PDF -->
-          <text x="8" y="142" class="t-lbl" font-weight="700">images-200p-100mb.pdf (118 MB)</text>
+            <text x="12" y="181" class="sub">unoptimized pdf.js</text>
+            <rect x="205" y="170" width="309.1" height="15" rx="2" fill="var(--bar-c)" />
+            <text x="522" y="181" class="val">+736 MB</text>
 
-          <text x="16" y="164" class="t-sub">Optimized pdf.js</text>
-          <rect x="210" y="152" width="299.0" height="16" rx="3" fill="var(--accent-2)" opacity="0.88" />
-          <text x="517" y="164" class="t-val">+712 MB</text>
-
-          <text x="16" y="186" class="t-sub">Unoptimized pdf.js</text>
-          <rect x="210" y="174" width="309.1" height="16" rx="3" fill="var(--accent-3)" opacity="0.72" />
-          <text x="527" y="186" class="t-val">+736 MB</text>
-
-          <text x="16" y="208" class="t-sub">Native iframe (PDFium)</text>
-          <rect x="210" y="196" width="380.1" height="16" rx="3" fill="var(--accent)" opacity="0.85" />
-          <text x="598" y="208" class="t-val">+905 MB (+27%)</text>
-        </svg>
+            <text x="12" y="203" class="sub">iframe (PDFium)</text>
+            <rect x="205" y="192" width="380.1" height="15" rx="2" fill="var(--bar-b)" />
+            <text x="593" y="203" class="val">+905 MB (+27%)</text>
+          </svg>
         </div>
         <figcaption>
-          <span>Fig 1. Chrome full process-tree &Delta;RSS above clean baseline (lower is better).</span>
-          <span>Peak: 1,017 MB (pdf.js) vs. 1,203 MB (PDFium)</span>
+          Fig 1. Chrome process-tree &Delta;RSS above clean baseline on macOS Apple Silicon (peak RSS: 1,017 MB for pdf.js vs. 1,203 MB for iframe on the 118 MB file).
         </figcaption>
       </figure>
 
       <p>
-        On 59 MB and 118 MB scanned PDFs, native <code>&lt;iframe&gt;</code> PDFium used <strong>18.5% to 27.1% more OS memory</strong> than single-page <code>pdf.js</code>. Not because C++ is wasteful &mdash; it is architectural: PDFium spawns a dedicated viewer process and eagerly caches neighboring decoded bitmaps for continuous scrolling, while a single-page <code>pdf.js</code> viewer holds exactly one active <code>&lt;canvas&gt;</code>.
+        On heavy raster files, the iframe used 18.5% to 27% more OS memory than single-page <code>pdf.js</code>. The reason is straightforward: PDFium runs a separate viewer process and pre-caches adjacent pages for continuous scrolling, whereas single-page <code>pdf.js</code> only decodes and keeps the active page canvas.
+      </p>
+      <p>
+        One useful side observation: <code>&lt;iframe onLoad&gt;</code> fired in 4 to 18 ms even on the 118 MB file. That event only tracks Chrome&rsquo;s built-in viewer HTML wrapper, not the PDF download or first paint.
       </p>
 
-      <div class="callout callout-warn">
-        <div class="callout-title">The &lt;iframe onLoad&gt; Trap</div>
-        In our traces, <code>&lt;iframe onLoad&gt;</code> fired in <strong>4&ndash;18 ms</strong> even on a 118 MB document. That event only marks Chrome&rsquo;s empty built-in PDF viewer wrapper HTML &mdash; the actual 118 MB binary keeps downloading and decoding in the background. Any RUM metric tracking <code>iframe.onLoad</code> is measuring nothing.
-      </div>
-
-      <h2><span class="sec-num">02</span> Page Count Is Mostly Irrelevant (<code>O(1)</code> vs. <code>O(N)</code>)</h2>
+      <h2>Page count vs. file size</h2>
       <p>
-        Another common complaint is <em>&ldquo;<code>pdf.js</code> freezes on 200-page PDFs.&rdquo;</em> Testing synthetic text PDFs from 10 to 500 pages shows that complaint is almost always about <strong>DOM architecture</strong>, not <code>pdf.js</code>:
+        Testing text-only PDFs from 10 to 500 pages showed that page count barely affects single-page <code>pdf.js</code>. Going from 10 pages to 500 pages added 7 ms to Time-to-First-Page. Slowdowns on long documents happen when a component renders every page into the DOM at once without virtualization.
       </p>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Fixture</th>
+              <th>File</th>
               <th class="num">Pages</th>
               <th class="num">Size</th>
-              <th class="num">Single-Page pdf.js (TTFP / Flip)</th>
-              <th class="num">All Pages in DOM</th>
+              <th class="num">Single-page pdf.js (TTFP / flip)</th>
+              <th class="num">All pages in DOM</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td><code>text-10p.pdf</code></td><td class="num">10</td><td class="num">0.01 MB</td><td class="num good">52 ms / 30 ms</td><td class="num">190 ms</td></tr>
-            <tr><td><code>text-50p.pdf</code></td><td class="num">50</td><td class="num">0.03 MB</td><td class="num good">55 ms / 30 ms</td><td class="num">872 ms</td></tr>
-            <tr><td><code>text-150p.pdf</code></td><td class="num">150</td><td class="num">0.09 MB</td><td class="num good">57 ms / 31 ms</td><td class="num bad">2,533 ms</td></tr>
-            <tr><td><code>text-500p.pdf</code></td><td class="num">500</td><td class="num">0.29 MB</td><td class="num good">59 ms / 31 ms</td><td class="num">&mdash;</td></tr>
+            <tr><td><code>text-10p.pdf</code></td><td class="num">10</td><td class="num">0.01 MB</td><td class="num">52 ms / 30 ms</td><td class="num">190 ms</td></tr>
+            <tr><td><code>text-50p.pdf</code></td><td class="num">50</td><td class="num">0.03 MB</td><td class="num">55 ms / 30 ms</td><td class="num">872 ms</td></tr>
+            <tr><td><code>text-150p.pdf</code></td><td class="num">150</td><td class="num">0.09 MB</td><td class="num">57 ms / 31 ms</td><td class="num">2,533 ms</td></tr>
+            <tr><td><code>text-500p.pdf</code></td><td class="num">500</td><td class="num">0.29 MB</td><td class="num">59 ms / 31 ms</td><td class="num">&mdash;</td></tr>
           </tbody>
         </table>
       </div>
 
+      <h2>HTTP 206 range requests and the <code>disableStream</code> detail</h2>
       <p>
-        Going from <strong>10 to 500 pages</strong> added <strong>7 ms</strong> to Time-to-First-Page. What actually kills client performance is <strong>file weight in megabytes</strong> (network latency + decoded raster bitmaps) or rendering every page into the DOM without virtualization.
+        Non-linearized PDFs store their <code>xref</code> byte-offset table at the very end of the file. Without <code>Accept-Ranges: bytes</code>, <code>pdf.js</code> has to download the entire file before it can find page 1. With HTTP 206 enabled, it reads the last chunk first, parses <code>xref</code>, and fetches only the byte ranges needed for page 1.
       </p>
-
-      <h2><span class="sec-num">03</span> HTTP <code>206 Partial Content</code> + the <code>disableStream</code> Trap</h2>
       <p>
-        Standard (non-linearized) PDFs are indexed from the <strong>end of the file</strong>:
-      </p>
-
-<pre><code>[ Page 1..N streams &amp; JPEG objects ] ──▶ [ xref byte-offset table ] ──▶ [ startxref / %%EOF ]
-                                                    ▲
-  Without Range: must download 100% of file first ──┘ (48.35s on 118 MB @ 20 Mbps)
-  With HTTP 206: fetch last 256 KB tail ──▶ read xref ──▶ fetch ONLY Page 1 byte range (21.04s)</code></pre>
-
-      <p>
-        There is a subtle footgun in <code>pdfjs-dist</code> defaults: if you leave <code>disableStream: false</code> and <code>disableAutoFetch: false</code> while Range is enabled, <code>pdf.js</code> opens a full-file fetch stream <em>and</em> fires parallel <code>206</code> range requests &mdash; burning roughly <strong>1.4&times; bandwidth</strong>. Locking it down is four lines:
+        One thing I caught while watching network logs: by default <code>pdf.js</code> leaves both <code>disableStream</code> and <code>disableAutoFetch</code> set to <code>false</code>. That makes it open a full-file stream while also sending parallel 206 range requests, transferring roughly 1.4&times; the file size. Setting both explicitly fixes it:
       </p>
 
 <pre><code>const loadingTask = pdfjsLib.getDocument({
   url: fileUrl,
-  isEvalSupported: false,         // mitigates CVE-2024-4367
+  isEvalSupported: false,     // closes CVE-2024-4367
   disableRange: false,
-  disableStream: true,            // stop parallel full-file stream (kills 1.4x traffic)
-  disableAutoFetch: true,         // fetch only pages the user visits
-  rangeChunkSize: 65536 * 4,      // 256 KB chunks
+  disableStream: true,        // prevents parallel full-file download
+  disableAutoFetch: true,     // only fetch visited pages
+  rangeChunkSize: 65536 * 4,  // 256 KB
 });</code></pre>
 
-      <figure class="chart-card">
+      <p>
+        Under CDP throttling (20 Mbps download, 40 ms latency, 4&times; CPU slowdown), turning on HTTP 206 cut Time-to-First-Page by 2.0&ndash;2.3&times; and saved 100&ndash;200 MB of RSS on the largest files:
+      </p>
+
+      <figure class="chart">
         <div class="chart-scroll">
-        <svg viewBox="0 0 720 225" role="img" aria-label="Time to First Page with HTTP Range ON vs OFF at 20 Mbps and 4x CPU">
-          <style>
-            .t-lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
-            .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
-            .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 600; fill: var(--ink); }
-            .grid { stroke: var(--border); stroke-width: 1; }
-          </style>
-          <line x1="195" y1="24" x2="195" y2="205" class="grid" />
-          <line x1="335" y1="24" x2="335" y2="205" class="grid" stroke-dasharray="3 3" />
-          <line x1="475" y1="24" x2="475" y2="205" class="grid" stroke-dasharray="3 3" />
-          <line x1="615" y1="24" x2="615" y2="205" class="grid" stroke-dasharray="3 3" />
-          <text x="195" y="16" class="t-sub" text-anchor="middle">0s</text>
-          <text x="335" y="16" class="t-sub" text-anchor="middle">16.7s</text>
-          <text x="475" y="16" class="t-sub" text-anchor="middle">33.3s</text>
-          <text x="615" y="16" class="t-sub" text-anchor="middle">50s</text>
+          <svg viewBox="0 0 720 218" role="img" aria-label="Time to first page with HTTP Range ON vs OFF">
+            <style>
+              .lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
+              .sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
+              .val { font-family: ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 600; fill: var(--ink); }
+              .g { stroke: var(--border); stroke-width: 1; }
+            </style>
+            <line x1="195" y1="22" x2="195" y2="202" class="g" />
+            <line x1="335" y1="22" x2="335" y2="202" class="g" stroke-dasharray="3 3" />
+            <line x1="475" y1="22" x2="475" y2="202" class="g" stroke-dasharray="3 3" />
+            <line x1="615" y1="22" x2="615" y2="202" class="g" stroke-dasharray="3 3" />
+            <text x="195" y="14" class="sub" text-anchor="middle">0s</text>
+            <text x="335" y="14" class="sub" text-anchor="middle">16.7s</text>
+            <text x="475" y="14" class="sub" text-anchor="middle">33.3s</text>
+            <text x="615" y="14" class="sub" text-anchor="middle">50s</text>
 
-          <!-- 23.7 MB -->
-          <text x="8" y="46" class="t-lbl" font-weight="700">40p · 23.7 MB</text>
-          <text x="108" y="46" class="t-sub">Range ON</text>
-          <rect x="195" y="34" width="42.3" height="14" rx="3" fill="var(--accent-2)" opacity="0.88" />
-          <text x="245" y="45" class="t-val">5.04 s (2.0&times; faster)</text>
-          <text x="108" y="64" class="t-sub">Range OFF</text>
-          <rect x="195" y="52" width="85.7" height="14" rx="3" fill="var(--accent)" opacity="0.78" />
-          <text x="288" y="63" class="t-val">10.20 s</text>
+            <text x="4" y="45" class="lbl" font-weight="600">40p · 23.7 MB</text>
+            <text x="112" y="45" class="sub">Range ON</text>
+            <rect x="195" y="34" width="42.3" height="13" rx="2" fill="var(--bar-a)" />
+            <text x="245" y="44" class="val">5.04 s</text>
+            <text x="112" y="63" class="sub">Range OFF</text>
+            <rect x="195" y="52" width="85.7" height="13" rx="2" fill="var(--bar-b)" />
+            <text x="288" y="62" class="val">10.20 s</text>
 
-          <!-- 59.2 MB -->
-          <text x="8" y="106" class="t-lbl" font-weight="700">100p · 59.2 MB</text>
-          <text x="108" y="106" class="t-sub">Range ON</text>
-          <rect x="195" y="94" width="92.8" height="14" rx="3" fill="var(--accent-2)" opacity="0.88" />
-          <text x="295" y="105" class="t-val">11.05 s (2.2&times; faster)</text>
-          <text x="108" y="124" class="t-sub">Range OFF</text>
-          <rect x="195" y="112" width="205.9" height="14" rx="3" fill="var(--accent)" opacity="0.78" />
-          <text x="408" y="123" class="t-val">24.51 s</text>
+            <text x="4" y="103" class="lbl" font-weight="600">100p · 59.2 MB</text>
+            <text x="112" y="103" class="sub">Range ON</text>
+            <rect x="195" y="92" width="92.8" height="13" rx="2" fill="var(--bar-a)" />
+            <text x="295" y="102" class="val">11.05 s</text>
+            <text x="112" y="121" class="sub">Range OFF</text>
+            <rect x="195" y="110" width="205.9" height="13" rx="2" fill="var(--bar-b)" />
+            <text x="408" y="120" class="val">24.51 s</text>
 
-          <!-- 118.4 MB -->
-          <text x="8" y="166" class="t-lbl" font-weight="700">200p · 118.4 MB</text>
-          <text x="108" y="166" class="t-sub">Range ON</text>
-          <rect x="195" y="154" width="176.7" height="14" rx="3" fill="var(--accent-2)" opacity="0.88" />
-          <text x="379" y="165" class="t-val">21.04 s (2.3&times; faster)</text>
-          <text x="108" y="184" class="t-sub">Range OFF</text>
-          <rect x="195" y="172" width="406.1" height="14" rx="3" fill="var(--accent)" opacity="0.78" />
-          <text x="608" y="183" class="t-val">48.35 s</text>
-        </svg>
+            <text x="4" y="161" class="lbl" font-weight="600">200p · 118.4 MB</text>
+            <text x="112" y="161" class="sub">Range ON</text>
+            <rect x="195" y="150" width="176.7" height="13" rx="2" fill="var(--bar-a)" />
+            <text x="379" y="160" class="val">21.04 s</text>
+            <text x="112" y="179" class="sub">Range OFF</text>
+            <rect x="195" y="168" width="406.1" height="13" rx="2" fill="var(--bar-b)" />
+            <text x="608" y="178" class="val">48.35 s</text>
+          </svg>
         </div>
         <figcaption>
-          <span>Fig 2. Time-to-First-Page under CDP 20 Mbps network (40 ms RTT) + 4&times; CPU slowdown.</span>
-          <span>Trade-off: Flip avg is 154 ms (Range ON) vs. 29 ms (Range OFF)</span>
+          Fig 2. Time-to-First-Page under 20 Mbps + 4&times; CPU. Trade-off: average flip to an unvisited page is 154 ms with Range ON vs. 29 ms with Range OFF (when the full file is already in memory).
+        </figcaption>
+      </figure>
+
+      <h2>Memory leaks across sequential documents</h2>
+      <p>
+        In an SPA, users switch between multiple PDFs in the same tab. To test cleanup, the harness opened five documents in sequence (24 MB, 100p vector, 59 MB, 500p text, 24 MB), flipped five pages in each, and forced GC via CDP after each switch.
+      </p>
+
+      <figure class="chart">
+        <div class="chart-scroll">
+          <svg viewBox="0 0 720 205" role="img" aria-label="Retained JS heap after forced GC across 5 sequential PDFs">
+            <style>
+              .sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
+              .val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
+              .g { stroke: var(--border); stroke-width: 1; }
+            </style>
+            <line x1="65" y1="168" x2="650" y2="168" class="g" />
+            <line x1="65" y1="128" x2="650" y2="128" class="g" stroke-dasharray="3 3" />
+            <line x1="65" y1="88" x2="650" y2="88" class="g" stroke-dasharray="3 3" />
+            <line x1="65" y1="48" x2="650" y2="48" class="g" stroke-dasharray="3 3" />
+            <text x="56" y="172" class="sub" text-anchor="end">0 MB</text>
+            <text x="56" y="132" class="sub" text-anchor="end">4 MB</text>
+            <text x="56" y="92" class="sub" text-anchor="end">8 MB</text>
+            <text x="56" y="52" class="sub" text-anchor="end">12 MB</text>
+
+            <text x="100" y="190" class="sub" text-anchor="middle">PDF #1</text>
+            <text x="235" y="190" class="sub" text-anchor="middle">PDF #2</text>
+            <text x="370" y="190" class="sub" text-anchor="middle">PDF #3</text>
+            <text x="505" y="190" class="sub" text-anchor="middle">PDF #4</text>
+            <text x="640" y="190" class="sub" text-anchor="middle">PDF #5</text>
+
+            <!-- Unoptimized: 4.34, 11.37, 11.19, 11.77, 11.46 -->
+            <polyline fill="none" stroke="var(--bar-b)" stroke-width="2.2"
+              points="100,124.6 235,54.3 370,56.1 505,50.3 640,53.4" />
+            <circle cx="100" cy="124.6" r="3.5" fill="var(--bar-b)" />
+            <circle cx="235" cy="54.3" r="3.5" fill="var(--bar-b)" />
+            <circle cx="370" cy="56.1" r="3.5" fill="var(--bar-b)" />
+            <circle cx="505" cy="50.3" r="3.5" fill="var(--bar-b)" />
+            <circle cx="640" cy="53.4" r="3.5" fill="var(--bar-b)" />
+            <text x="235" y="42" class="val" text-anchor="middle">11.37 MB</text>
+            <text x="640" y="41" class="val" text-anchor="end">11.46 MB (+164%)</text>
+
+            <!-- Optimized: 4.26, 6.99, 4.70, 5.02, 4.73 -->
+            <polyline fill="none" stroke="var(--bar-a)" stroke-width="2.2"
+              points="100,125.4 235,98.1 370,121.0 505,117.8 640,120.7" />
+            <circle cx="100" cy="125.4" r="3.5" fill="var(--bar-a)" />
+            <circle cx="235" cy="98.1" r="3.5" fill="var(--bar-a)" />
+            <circle cx="370" cy="121.0" r="3.5" fill="var(--bar-a)" />
+            <circle cx="505" cy="117.8" r="3.5" fill="var(--bar-a)" />
+            <circle cx="640" cy="120.7" r="3.5" fill="var(--bar-a)" />
+            <text x="640" y="138" class="val" text-anchor="end">4.73 MB</text>
+
+            <line x1="80" y1="16" x2="100" y2="16" stroke="var(--bar-b)" stroke-width="2.2" />
+            <text x="107" y="20" class="sub">without destroy() / cleanup()</text>
+            <line x1="330" y1="16" x2="350" y2="16" stroke="var(--bar-a)" stroke-width="2.2" />
+            <text x="357" y="20" class="sub">with destroy() + page.cleanup()</text>
+          </svg>
+        </div>
+        <figcaption>
+          Fig 3. Retained V8 JS Heap after forced GC across 5 sequential PDFs in one tab (5 pages flipped per file).
         </figcaption>
       </figure>
 
       <p>
-        Notice the honest trade-off in the caption: with <code>Range OFF</code>, once the whole 118 MB blob finishes downloading, flipping to an unvisited page takes <strong>29 ms</strong>; with <code>Range ON</code>, each unvisited page fetches its byte slice on demand (<strong>154 ms</strong> average). Cutting initial wait from 48s to 21s (and shaving 100&ndash;200 MB of RAM) is almost always worth +125 ms per first page visit.
+        Without explicit disposal, retained JS Heap grew 164% (4.34 MB to 11.46 MB). Calling <code>renderTask.cancel()</code>, <code>prevPage.cleanup()</code> on page turns, <code>loadingTask.destroy()</code> and <code>pdf.destroy()</code> on unmount, and <code>URL.revokeObjectURL()</code> after printing brought the heap back to baseline (4.73 MB).
       </p>
 
-      <h2><span class="sec-num">04</span> The +164% Silent Heap Leak in React Wrappers</h2>
+      <h2>Mobile browsers and the iOS canvas pixel cap</h2>
       <p>
-        Most React <code>pdf.js</code> components look clean in a single-document demo and bleed memory in a real SPA where users click through 5&ndash;10 lessons in one tab. We opened 5 distinct PDFs sequentially in the same tab (24 MB &rarr; 100p vector &rarr; 59 MB &rarr; 500p text &rarr; 24 MB), flipped 5 pages in each, and triggered a <strong>forced GC via CDP</strong> after every document.
-      </p>
-
-      <figure class="chart-card">
-        <div class="chart-scroll">
-        <svg viewBox="0 0 720 210" role="img" aria-label="Forced-GC retained JS Heap across 5 sequential PDFs">
-          <style>
-            .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
-            .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
-            .grid { stroke: var(--border); stroke-width: 1; }
-          </style>
-          <!-- Y grid: 0 to 14 MB -> y=170 (0) to y=30 (14), 10px per MB -->
-          <line x1="65" y1="170" x2="635" y2="170" class="grid" />
-          <line x1="65" y1="130" x2="635" y2="130" class="grid" stroke-dasharray="3 3" />
-          <line x1="65" y1="90" x2="635" y2="90" class="grid" stroke-dasharray="3 3" />
-          <line x1="65" y1="50" x2="635" y2="50" class="grid" stroke-dasharray="3 3" />
-          <text x="56" y="174" class="t-sub" text-anchor="end">0 MB</text>
-          <text x="56" y="134" class="t-sub" text-anchor="end">4 MB</text>
-          <text x="56" y="94" class="t-sub" text-anchor="end">8 MB</text>
-          <text x="56" y="54" class="t-sub" text-anchor="end">12 MB</text>
-
-          <!-- X labels: 95, 225, 355, 485, 615 -->
-          <text x="95" y="192" class="t-sub" text-anchor="middle">PDF #1</text>
-          <text x="225" y="192" class="t-sub" text-anchor="middle">PDF #2</text>
-          <text x="355" y="192" class="t-sub" text-anchor="middle">PDF #3</text>
-          <text x="485" y="192" class="t-sub" text-anchor="middle">PDF #4</text>
-          <text x="615" y="192" class="t-sub" text-anchor="middle">PDF #5</text>
-
-          <!-- Unoptimized line: 4.34, 11.37, 11.19, 11.77, 11.46 -> y = 170 - v*10 -->
-          <polyline fill="none" stroke="var(--accent)" stroke-width="2.5"
-            points="95,126.6 225,56.3 355,58.1 485,52.3 615,55.4" />
-          <circle cx="95" cy="126.6" r="4" fill="var(--accent)" />
-          <circle cx="225" cy="56.3" r="4" fill="var(--accent)" />
-          <circle cx="355" cy="58.1" r="4" fill="var(--accent)" />
-          <circle cx="485" cy="52.3" r="4" fill="var(--accent)" />
-          <circle cx="615" cy="55.4" r="4" fill="var(--accent)" />
-          <text x="225" y="44" class="t-val" text-anchor="middle">11.37 MB</text>
-          <text x="485" y="40" class="t-val" text-anchor="middle">11.77 MB</text>
-          <text x="615" y="43" class="t-val" text-anchor="end">11.46 MB (+164%)</text>
-
-          <!-- Optimized line: 4.26, 6.99, 4.70, 5.02, 4.73 -->
-          <polyline fill="none" stroke="var(--accent-2)" stroke-width="2.5"
-            points="95,127.4 225,100.1 355,123.0 485,119.8 615,122.7" />
-          <circle cx="95" cy="127.4" r="4" fill="var(--accent-2)" />
-          <circle cx="225" cy="100.1" r="4" fill="var(--accent-2)" />
-          <circle cx="355" cy="123.0" r="4" fill="var(--accent-2)" />
-          <circle cx="485" cy="119.8" r="4" fill="var(--accent-2)" />
-          <circle cx="615" cy="122.7" r="4" fill="var(--accent-2)" />
-          <text x="615" y="140" class="t-val" text-anchor="end">4.73 MB (baseline)</text>
-
-          <!-- Legend -->
-          <rect x="85" y="16" width="12" height="3" fill="var(--accent)" />
-          <text x="103" y="21" class="t-sub">No cleanup (leaks worker &amp; page proxies)</text>
-          <rect x="375" y="16" width="12" height="3" fill="var(--accent-2)" />
-          <text x="393" y="21" class="t-sub">With destroy() + page.cleanup()</text>
-        </svg>
-        </div>
-        <figcaption>
-          <span>Fig 3. Retained V8 JS Heap after forced GC across 5 sequential PDFs in one tab.</span>
-          <span>5 pages flipped per document</span>
-        </figcaption>
-      </figure>
-
-      <p>
-        Four explicit cleanup calls completely flatten the curve: <code>renderTask.cancel()</code> before re-rendering, <code>prevPage.cleanup()</code> on page turns, <code>loadingTask.destroy()</code> + <code>pdf.destroy()</code> on unmount/URL change, and <code>pdf.getData()</code> + <code>URL.revokeObjectURL()</code> for print instead of re-fetching a duplicate <code>ArrayBuffer</code>.
-      </p>
-
-      <h2><span class="sec-num">05</span> Surviving iOS Safari&rsquo;s 16.7M Canvas Pixel Ceiling</h2>
-      <p>
-        Inline <code>&lt;iframe src="doc.pdf"&gt;</code> is already broken on mobile (iOS Safari renders only page 1 as a static image; Android Chrome / Samsung Internet / in-app WebViews show a blank frame or download prompt). That makes <code>pdf.js</code> mandatory for mobile parity &mdash; but zooming on Retina phones introduces an instant OOM cliff.
+        Inline PDF iframes do not work consistently on mobile. iOS Safari (and all iOS browsers, since they use WebKit) shows only the first page as a static image inside an iframe. On Android, Chrome, Samsung Internet, and in-app WebViews either render an empty box or trigger a file download.
       </p>
       <p>
-        On an iPhone (<code>devicePixelRatio = 3</code>), zooming a 900&times;1270 CSS viewport to 250% allocates <code>6750 &times; 9525 = 64.3M pixels</code> (~257 MB RGBA on one <code>&lt;canvas&gt;</code>), blowing past WebKit&rsquo;s ~16.7M pixel cap into a blank white canvas or tab crash. Clamping both DPR and total pixel area keeps every zoom step from 100% to 275% at <strong>15&ndash;35 ms</strong>:
+        Using <code>pdf.js</code> fixes mobile compatibility, but zoom on high-DPI screens creates a separate failure mode. On a 3&times; Retina screen, zooming a 900&times;1270 CSS viewport to 250% creates a 64.3M pixel canvas (~257 MB RGBA), which exceeds iOS Safari&rsquo;s ~16.7M pixel canvas limit and blanks or reloads the tab. Clamping <code>dpr</code> to 2 and capping total pixel area at 16M kept every zoom redraw between 100% and 275% at 15&ndash;35 ms:
       </p>
 
-<pre><code>const MAX_CANVAS_PIXELS = 16_000_000; // safely below iOS Safari ~16.7M px limit
+<pre><code>const MAX_CANVAS_PIXELS = 16_000_000;
 
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
 const cssW = unscaled.width * fitScale * zoom;
@@ -326,29 +294,26 @@ if (cssW * dpr * cssH * dpr &gt; MAX_CANVAS_PIXELS) {
   dpr = Math.sqrt(MAX_CANVAS_PIXELS / (cssW * cssH));
 }
 
-const context = canvas.getContext("2d", { alpha: false });
+const ctx = canvas.getContext("2d", { alpha: false });
 const viewport = page.getViewport({ scale: fitScale * zoom * dpr });</code></pre>
 
-      <h2><span class="sec-num">06</span> Methodology &amp; Caveats</h2>
+      <h2>Caveats</h2>
       <ul>
-        <li><strong>Summed <code>ps</code> RSS vs. PSS:</strong> Summing <code>ps</code> RSS across Chrome child processes double-counts shared OS libraries, so absolute MB numbers are an upper bound. The comparison holds relatively on the same Chrome build and OS (macOS Apple Silicon).</li>
-        <li><strong>Different UX models:</strong> Native <code>&lt;iframe&gt;</code> (PDFium) allocates more RAM because it isolates a dedicated process and caches neighboring pages for continuous scroll, whereas our <code>pdf.js</code> viewer holds a single active page canvas.</li>
-        <li><strong>Non-linearized corpus:</strong> Synthetic PDFs are standard non-linearized files (matching typical user-uploaded scans). Linearized (&ldquo;Fast Web View&rdquo;) PDFs stream even faster on both engines.</li>
-        <li><strong>Single-run loopback deep probe (<code>N=1</code>):</strong> Exact timings vary by CPU, OS, and Chrome version &mdash; clone <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer"><code>pdf-viewer-benchmark</code></a> and run <code>pnpm run generate &amp;&amp; pnpm run bench</code> on your target hardware.</li>
+        <li><strong>Summed <code>ps</code> RSS vs. PSS:</strong> Summing <code>ps</code> RSS across child processes double-counts shared OS libraries, so absolute MB values are an upper bound. The delta is valid for relative comparison on the same Chrome build and OS (macOS Apple Silicon).</li>
+        <li><strong>Different viewing models:</strong> The iframe caches adjacent pages for continuous scrolling while the <code>pdf.js</code> viewer renders one page at a time. That accounts for most of the RAM difference.</li>
+        <li><strong>Non-linearized PDFs:</strong> All generated fixtures are standard non-linearized files (which matches most user-uploaded scans). Linearized PDFs stream faster on both engines.</li>
+        <li><strong>Single-run deep probe:</strong> <code>run-deep-probe.mjs</code> runs once per case on loopback. If you want exact numbers for your own hardware or PDF corpus, clone <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer"><code>pdf-viewer-benchmark</code></a> and run it locally.</li>
       </ul>
 
-      <h2><span class="sec-num">07</span> Practical Limits We Shipped</h2>
+      <h2>Decision</h2>
       <p>
-        We shipped lazy-loaded (<code>React.lazy</code>) single-page <code>pdfjs-dist</code> (0 KB on non-PDF routes) paired with data-backed author upload guidelines: <strong>&le; 20 MB / &le; 100 pages</strong> green zone (1&ndash;5s open), <strong>20&ndash;50 MB</strong> warning banner, and <strong>&gt; 50 MB / &gt; 200 pages</strong> hard limit.
+        We went with lazy-loaded (<code>React.lazy</code>) single-page <code>pdfjs-dist</code> (0 KB on pages without PDFs) and set upload guidelines based on the 20 Mbps / 4&times; CPU runs: up to 20 MB and 100 pages as the safe range (1&ndash;5s open), a warning between 20 and 50 MB, and a hard cap above 50 MB / 200 pages.
       </p>
     </article>
 
     <footer class="site-footer">
-      <a href="/">&larr; All posts</a>
-      <span>
-        <a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">Source &amp; Scripts</a> &middot;
-        <a href="https://www.linkedin.com/in/arsen-toktogonov-2a5691456" target="_blank" rel="noreferrer">LinkedIn</a>
-      </span>
+      <a href="/">&larr; back to notes</a>
+      <span><a href="https://github.com/TokArsi/pdf-viewer-benchmark" target="_blank" rel="noreferrer">pdf-viewer-benchmark</a></span>
     </footer>
   </div>
 </body>
