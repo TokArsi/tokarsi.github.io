@@ -68,7 +68,8 @@
       </p>
 
       <figure class="chart-card">
-        <svg viewBox="0 0 680 235" role="img" aria-label="Chrome Process-Tree RAM Delta comparison">
+        <div class="chart-scroll">
+        <svg viewBox="0 0 720 235" role="img" aria-label="Chrome Process-Tree RAM Delta comparison">
           <style>
             .t-lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
             .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
@@ -113,8 +114,9 @@
 
           <text x="16" y="208" class="t-sub">Native iframe (PDFium)</text>
           <rect x="210" y="196" width="380.1" height="16" rx="3" fill="var(--accent)" opacity="0.85" />
-          <text x="598" y="208" class="t-val">+905 MB</text>
+          <text x="598" y="208" class="t-val">+905 MB (+27%)</text>
         </svg>
+        </div>
         <figcaption>
           <span>Fig 1. Chrome full process-tree &Delta;RSS above clean baseline (lower is better).</span>
           <span>Peak: 1,017 MB (pdf.js) vs. 1,203 MB (PDFium)</span>
@@ -183,7 +185,8 @@
 });</code></pre>
 
       <figure class="chart-card">
-        <svg viewBox="0 0 680 225" role="img" aria-label="Time to First Page with HTTP Range ON vs OFF at 20 Mbps and 4x CPU">
+        <div class="chart-scroll">
+        <svg viewBox="0 0 720 225" role="img" aria-label="Time to First Page with HTTP Range ON vs OFF at 20 Mbps and 4x CPU">
           <style>
             .t-lbl { font-family: ui-monospace, Menlo, monospace; font-size: 11px; fill: var(--ink); }
             .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
@@ -226,6 +229,7 @@
           <rect x="195" y="172" width="406.1" height="14" rx="3" fill="var(--accent)" opacity="0.78" />
           <text x="608" y="183" class="t-val">48.35 s</text>
         </svg>
+        </div>
         <figcaption>
           <span>Fig 2. Time-to-First-Page under CDP 20 Mbps network (40 ms RTT) + 4&times; CPU slowdown.</span>
           <span>Trade-off: Flip avg is 154 ms (Range ON) vs. 29 ms (Range OFF)</span>
@@ -242,7 +246,8 @@
       </p>
 
       <figure class="chart-card">
-        <svg viewBox="0 0 680 210" role="img" aria-label="Forced-GC retained JS Heap across 5 sequential PDFs">
+        <div class="chart-scroll">
+        <svg viewBox="0 0 720 210" role="img" aria-label="Forced-GC retained JS Heap across 5 sequential PDFs">
           <style>
             .t-sub { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; fill: var(--muted); }
             .t-val { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 600; fill: var(--ink); }
@@ -275,7 +280,7 @@
           <circle cx="615" cy="55.4" r="4" fill="var(--accent)" />
           <text x="225" y="44" class="t-val" text-anchor="middle">11.37 MB</text>
           <text x="485" y="40" class="t-val" text-anchor="middle">11.77 MB</text>
-          <text x="615" y="43" class="t-val" text-anchor="middle">11.46 MB (+164%)</text>
+          <text x="615" y="43" class="t-val" text-anchor="end">11.46 MB (+164%)</text>
 
           <!-- Optimized line: 4.26, 6.99, 4.70, 5.02, 4.73 -->
           <polyline fill="none" stroke="var(--accent-2)" stroke-width="2.5"
@@ -285,7 +290,7 @@
           <circle cx="355" cy="123.0" r="4" fill="var(--accent-2)" />
           <circle cx="485" cy="119.8" r="4" fill="var(--accent-2)" />
           <circle cx="615" cy="122.7" r="4" fill="var(--accent-2)" />
-          <text x="615" y="140" class="t-val" text-anchor="middle">4.73 MB (baseline)</text>
+          <text x="615" y="140" class="t-val" text-anchor="end">4.73 MB (baseline)</text>
 
           <!-- Legend -->
           <rect x="85" y="16" width="12" height="3" fill="var(--accent)" />
@@ -293,6 +298,7 @@
           <rect x="375" y="16" width="12" height="3" fill="var(--accent-2)" />
           <text x="393" y="21" class="t-sub">With destroy() + page.cleanup()</text>
         </svg>
+        </div>
         <figcaption>
           <span>Fig 3. Retained V8 JS Heap after forced GC across 5 sequential PDFs in one tab.</span>
           <span>5 pages flipped per document</span>
